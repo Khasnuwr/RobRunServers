@@ -1,0 +1,44 @@
+name: Refresh ROB RUN servers and deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '3,13,23,33,43,53 * * * *'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: robrun-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the tracker
+        if: github.event_name != 'schedule'
+        run: |
+          python3 -m unittest discover -s tests
+          node --test tests/*.test.cjs
+          node --check dist/app.js
+      - name: Refresh NA and EU First-timers and Veterans
+        run: python3 tools/update.py
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+          retention-days: 1
+      - name: Publish tracker
+        id: publish
+        uses: actions/deploy-pages@v5
